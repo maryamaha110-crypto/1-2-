@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>الرؤية المجهرية – Microscopic Vision 3D</title>
+<meta name="claude:search" content="مجهر افتراضي ثلاثي الأبعاد لطالبات المرحلة الثانوية. تختار الطالبة دواءً (باراسيتامول، إيبوبروفين، أسبرين، سيتريزين) وتضغط على ذرة لتكبيرها واستكشاف النواة والإلكترونات والسحابة الإلكترونية، مع لعبة «من أنا؟». تصميم أزرق مستقبلي، يشبه المحاكاة التعليمية للكيمياء.">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--t:#dbe9ff;--m:#8fb0e6;--b:#2f7bff;--p:rgba(6,24,60,.86)}
+html,body{margin:0;height:100%;overflow:hidden;color-scheme:dark;color:var(--t);font-family:Tajawal,"Segoe UI",Tahoma,sans-serif;background:radial-gradient(ellipse at 50% 30%,#0b2a5e,#020b1f 72%)}
+#cv{position:fixed;left:0;top:0;width:100%;height:100%;touch-action:none;display:block}
+.top,.bot{position:fixed;left:0;right:0;pointer-events:none}
+.top{top:0;padding:calc(env(safe-area-inset-top,0px) + 8px) 10px 4px}
+.bot{bottom:0;padding:6px 10px calc(env(safe-area-inset-bottom,0px) + 8px)}
+.top>*,.bot>*{pointer-events:auto}
+h1{margin:0 0 6px;font-size:17px;text-shadow:0 0 12px #2f7bff}h1 small{color:var(--m);font-size:12px;font-weight:400;margin-inline-start:6px}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+button{font:inherit;font-size:13px;color:var(--t);background:rgba(20,70,160,.45);border:1px solid #2f6fd8;border-radius:10px;padding:7px 10px;cursor:pointer}
+button:disabled{opacity:.35;cursor:default}button.on{background:#2f7bff;color:#fff;box-shadow:0 0 12px #2f7bff}
+#panel{background:var(--p);border:1px solid #1d4fa8;border-radius:14px;padding:10px 12px;max-height:36vh;overflow:auto;font-size:14px;line-height:1.7;backdrop-filter:blur(6px)}
+#panel h3{margin:0 0 4px;font-size:16px}.g{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin:6px 0}
+.g span{color:var(--m)}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 2px 0 4px;border:1px solid #fff5}
+.note{color:var(--m);font-size:12px;margin-top:6px}.ok{color:#7fe0ff;font-weight:700}.bad{color:#9db4e0}
+</style></head><body>
+<canvas id="cv"></canvas>
+<div class="top"><h1>الرؤية المجهرية<small>Microscopic Vision 3D</small></h1><div class="row" id="chips"></div></div>
+<div class="bot"><div class="row" id="bar">
+<button id="bBack">↩ العودة إلى الجزيء</button><button id="bZoom">🔬 تكبير الذرة</button><button id="bNuc">⚛ استكشاف النواة</button><button id="bCloud">☁ السحابة الإلكترونية</button><button id="bReset">⟲ إعادة ضبط المشهد</button><button id="bGame">❓ من أنا؟</button></div>
+<div id="panel"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T=THREE,$=i=>document.getElementById(i);
+const E=[0,['H','هيدروجين','Hydrogen',1],['He','هيليوم','Helium',4],['Li','ليثيوم','Lithium',7],['Be','بيريليوم','Beryllium',9],['B','بورون','Boron',11],['C','كربون','Carbon',12],['N','نيتروجين','Nitrogen',14],['O','أكسجين','Oxygen',16],['F','فلور','Fluorine',19],['Ne','نيون','Neon',20],['Na','صوديوم','Sodium',23],['Mg','مغنيسيوم','Magnesium',24],['Al','ألومنيوم','Aluminium',27],['Si','سيليكون','Silicon',28],['P','فوسفور','Phosphorus',31],['S','كبريت','Sulfur',32],['Cl','كلور','Chlorine',35],['Ar','أرغون','Argon',40]];
+const zOf=s=>E.findIndex(e=>e&&e[0]===s);
+const COL={C:0x3b3f4a,H:0xf2f6ff,O:0xff3b3b,N:0x3d7bff,Cl:0x2ecc71},RAD={C:.25,H:.15,O:.24,N:.25,Cl:.33},VAL={C:4,N:3,O:2,Cl:1},S=.55;
+const ORD=[[1,'s',2],[2,'s',2],[2,'p',6],[3,'s',2],[3,'p',6]];
+function cfg(Z){let r=Z;const o=[];for(const[n,l,c]of ORD){const e=Math.min(r,c);if(e<=0)break;o.push({n,l,e});r-=e}return o}
+const cfgH=c=>c.map(o=>o.n+o.l+'<sup>'+o.e+'</sup>').join(' ');
+/* ---------- molecules ---------- */
+function mk(){const A=[],B=[],m={A,B,at:(e,x,y)=>(A.push({e,p:new T.Vector3(x,y,0)}),A.length-1),bd:(i,j,o)=>B.push([i,j,o||1]),
+ring(cx,cy,a0){const s=[];for(let k=0;k<6;k++){const a=(a0+60*k)*Math.PI/180;s.push(m.at('C',cx+1.4*Math.cos(a),cy+1.4*Math.sin(a)))}for(let k=0;k<6;k++)m.bd(s[k],s[(k+1)%6],k%2?1:2);return s}};return m}
+const DR={
+para:{ar:'الباراسيتامول',en:'Paracetamol',f:'C<sub>8</sub>H<sub>9</sub>NO<sub>2</sub>',make(){const m=mk(),r=m.ring(0,0,0),n=m.at('N',2.8,0),c=m.at('C',3.5,1.2),o=m.at('O',3.5,2.6),me=m.at('C',4.9,1.2),oh=m.at('O',-2.8,0);m.bd(r[0],n);m.bd(n,c);m.bd(c,o,2);m.bd(c,me);m.bd(r[3],oh);return m}},
+ibu:{ar:'الإيبوبروفين',en:'Ibuprofen',f:'C<sub>13</sub>H<sub>18</sub>O<sub>2</sub>',make(){const m=mk(),r=m.ring(0,0,0),a=m.at('C',2.8,0),b=m.at('C',3.5,1.2),c=m.at('C',4.9,1.2),d=m.at('C',2.8,2.4),e=m.at('C',-2.8,0),f=m.at('C',-3.5,1.2),g=m.at('C',-3.5,-1.2),h=m.at('O',-4.9,-1.2),i=m.at('O',-3.5,-2.6);m.bd(r[0],a);m.bd(a,b);m.bd(b,c);m.bd(b,d);m.bd(r[3],e);m.bd(e,f);m.bd(e,g);m.bd(g,h,2);m.bd(g,i);return m}},
+asp:{ar:'الأسبرين',en:'Aspirin',f:'C<sub>9</sub>H<sub>8</sub>O<sub>4</sub>',make(){const m=mk(),r=m.ring(0,0,0),c=m.at('C',2.8,0),o1=m.at('O',3.5,1.2),o2=m.at('O',3.5,-1.2),oe=m.at('O',1.4,2.42),c2=m.at('C',.7,3.63),o3=m.at('O',-.7,3.63),me=m.at('C',1.4,4.84);m.bd(r[0],c);m.bd(c,o1,2);m.bd(c,o2);m.bd(r[1],oe);m.bd(oe,c2);m.bd(c2,o3,2);m.bd(c2,me);return m}},
+cet:{ar:'السيتريزين',en:'Cetirizine',f:'C<sub>21</sub>H<sub>25</sub>ClN<sub>2</sub>O<sub>3</sub>',make(){const m=mk(),ch=m.at('C',0,0),ra=m.ring(-2.42,1.4,-30),rb=m.ring(2.42,1.4,210),cl=m.at('Cl',-4.84,2.8);m.bd(ch,ra[0]);m.bd(ch,rb[0]);m.bd(ra[3],cl);
+const n1=m.at('N',0,-1.4),ca=m.at('C',-1.2,-2.1),cb=m.at('C',-1.2,-3.5),n4=m.at('N',0,-4.2),cc=m.at('C',1.2,-3.5),cd=m.at('C',1.2,-2.1);
+m.bd(ch,n1);[[n1,ca],[ca,cb],[cb,n4],[n4,cc],[cc,cd],[cd,n1]].forEach(x=>m.bd(...x));
+const c1=m.at('C',0,-5.6),c2=m.at('C',1.2,-6.3),o=m.at('O',1.2,-7.7),c3=m.at('C',2.4,-8.4),c4=m.at('C',2.4,-9.8),o2=m.at('O',1.2,-10.5),o3=m.at('O',3.6,-10.5);
+m.bd(n4,c1);m.bd(c1,c2);m.bd(c2,o);m.bd(o,c3);m.bd(c3,c4);m.bd(c4,o2,2);m.bd(c4,o3);return m}}};
+function addH(m){const n=m.A.length,nb=Array.from({length:n},()=>[]),od=Array(n).fill(0);
+m.B.forEach(([i,j,o])=>{nb[i].push(j);nb[j].push(i);od[i]+=o;od[j]+=o});
+const z=new T.Vector3(0,0,1);
+for(let i=0;i<n;i++){const a=m.A[i],h=VAL[a.e]-od[i];if(h<=0)continue;const s=new T.Vector3();nb[i].forEach(j=>s.add(m.A[j].p.clone().sub(a.p).normalize()));
+const d=s.lengthSq()<1e-4?new T.Vector3(1,0,0):s.negate().normalize(),p=new T.Vector3().crossVectors(z,d).normalize();
+for(let k=0;k<h;k++){let v;if(h==1)v=d.clone().add(z.clone().multiplyScalar(nb[i].length>=3?.6:0)).normalize();
+else if(h==2)v=d.clone().multiplyScalar(.55).add(z.clone().multiplyScalar(k?.83:-.83));
+else{const t=Math.PI/2+k*2*Math.PI/3;v=d.clone().multiplyScalar(.33).add(z.clone().multiplyScalar(.94*Math.cos(t))).add(p.clone().multiplyScalar(.94*Math.sin(t)))}
+m.A.push({e:'H',p:a.p.clone().add(v)});m.B.push([i,m.A.length-1,1])}}
+const c=new T.Vector3();m.A.forEach(a=>c.add(a.p));c.divideScalar(m.A.length);let mx=0;
+m.A.forEach(a=>{a.p.sub(c).multiplyScalar(S);mx=Math.max(mx,a.p.length())});m.R=mx*2.4+2;return m}
+/* ---------- scene ---------- */
+const cv=$('cv'),rd=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true});rd.setPixelRatio(Math.min(devicePixelRatio,2));
+const sc=new T.Scene(),cam3=new T.PerspectiveCamera(50,1,.05,200);sc.add(cam3);
+sc.add(new T.AmbientLight(0x88aaff,.7));const dl=new T.DirectionalLight(0xffffff,1);dl.position.set(2,3,4);cam3.add(dl);
+const sph=new T.SphereGeometry(1,24,18),cyl=new T.CylinderGeometry(1,1,1,10);
+const mE={};for(const k in COL)mE[k]=new T.MeshPhongMaterial({color:COL[k],shininess:80,transparent:true});
+const mB=new T.MeshPhongMaterial({color:0xaac6ff,transparent:true}),mP=new T.MeshPhongMaterial({color:0xff6b6b}),mN=new T.MeshPhongMaterial({color:0xb8c4d9}),mEl=new T.MeshBasicMaterial({color:0x5ec8ff}),lineM=new T.LineBasicMaterial({color:0x3a78ff,transparent:true,opacity:.55});
+const dust=(()=>{const p=[];for(let i=0;i<500;i++){const v=new T.Vector3().randomDirection().multiplyScalar(14+Math.random()*30);p.push(v.x,v.y,v.z)}const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));return new T.Points(g,new T.PointsMaterial({color:0x5b9bff,size:.12,transparent:true,opacity:.6}))})();sc.add(dust);
+const molG=new T.Group();sc.add(molG);
+let cur=null,mol=null,atomO=null,Z=0,mode='pick',sub='model',tw=null,last=0;
+const cam={tx:0,ty:0,tz:0,r:12,th:.6,ph:1.25,k:0};
+function bond(a,b,rad){const d=b.clone().sub(a),m=new T.Mesh(cyl,mB);m.position.copy(a).add(b).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.clone().normalize());m.scale.set(rad,d.length(),rad);return m}
+function buildMol(k){while(molG.children.length)molG.remove(molG.children[0]);cur=k;mol=addH(DR[k].make());
+mol.A.forEach((a,i)=>{const m=new T.Mesh(sph,mE[a.e]);m.scale.setScalar(RAD[a.e]);m.position.copy(a.p);m.userData.i=i;molG.add(m)});
+mol.B.forEach(([i,j,o])=>{const a=mol.A[i].p,b=mol.A[j].p;if(o==2){const d=b.clone().sub(a),q=new T.Vector3(-d.y,d.x,0).normalize().multiplyScalar(.07);molG.add(bond(a.clone().add(q),b.clone().add(q),.035),bond(a.clone().sub(q),b.clone().sub(q),.035))}else molG.add(bond(a,b,.05))})}
+/* ---------- atom model ---------- */
+function buildAtom(z){const g=new T.Group(),sh=new T.Group(),cl=new T.Group(),nu=new T.Group();g.add(sh,cl,nu);
+let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,gauss=()=>(rnd()+rnd()+rnd()-1.5)*1.15;
+const A=E[z][3],c=cfg(z),ty=[];for(let i=0;i<A;i++)ty.push(i<z?1:0);for(let i=A-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[ty[i],ty[j]]=[ty[j],ty[i]]}
+const rn=A==1?0:.13*Math.cbrt(A);
+for(let i=0;i<A;i++){const f=A==1?0:Math.cbrt((i+.5)/A),y=1-2*(i+.5)/A,r=Math.sqrt(1-y*y),t=i*2.39996,m=new T.Mesh(sph,ty[i]?mP:mN);m.scale.setScalar(.085);m.position.set(rn*f*r*Math.cos(t),rn*f*y,rn*f*r*Math.sin(t));nu.add(m)}
+const cnt={},els=[];c.forEach(o=>cnt[o.n]=(cnt[o.n]||0)+o.e);
+Object.keys(cnt).forEach(k=>{const n=+k,R=.85*n,gr=new T.Group();gr.rotation.set(.5*n,.7*n,.3*n);const pts=[];for(let i=0;i<=96;i++){const a=i/96*6.2832;pts.push(new T.Vector3(R*Math.cos(a),R*Math.sin(a),0))}
+gr.add(new T.Line(new T.BufferGeometry().setFromPoints(pts),lineM));for(let i=0;i<cnt[n];i++){const m=new T.Mesh(sph,mEl);m.scale.setScalar(.09);gr.add(m);els.push({m,R,a:i/cnt[n]*6.2832,w:1.6/n})}sh.add(gr)});
+const pos=[],col=[],cs=new T.Color(0x8fd0ff),cp=new T.Color(0x3a78ff),push=(v,cc)=>{pos.push(v.x,v.y,v.z);col.push(cc.r,cc.g,cc.b)};
+c.forEach(o=>{const R=.85*o.n;if(o.l=='s'){for(let i=0;i<500*o.e;i++)push(new T.Vector3(gauss(),gauss(),gauss()).normalize().multiplyScalar(R*.8*(1+.12*gauss())),cs)}
+else for(let i=0;i<120*o.e;i++){const ax=i%3,sg=Math.floor(i/3)%2?1:-1,v=new T.Vector3(gauss(),gauss(),gauss()).multiplyScalar(R*.2);v.setComponent(ax,v.getComponent(ax)+sg*R*.7);push(v,cp)}});
+const gm=new T.BufferGeometry();gm.setAttribute('position',new T.Float32BufferAttribute(pos,3));gm.setAttribute('color',new T.Float32BufferAttribute(col,3));
+cl.add(new T.Points(gm,new T.PointsMaterial({size:.05,vertexColors:true,transparent:true,opacity:.8,blending:T.AdditiveBlending,depthWrite:false})));
+return{g,sh,cl,nu,els}}
+function showAtom(z,p){if(atomO)sc.remove(atomO.g);Z=z;atomO=buildAtom(z);atomO.g.position.copy(p);sc.add(atomO.g);applySub()}
+function applySub(){if(!atomO)return;atomO.sh.visible=sub!='cloud';atomO.cl.visible=sub=='cloud';['bZoom','bNuc','bCloud'].forEach((b,i)=>$(b).classList.toggle('on',['model','nuc','cloud'][i]==sub))}
+/* ---------- camera / input ---------- */
+const go=(to,ms)=>{tw={t0:performance.now(),ms:ms||1600,to,f:{...cam}}};
+const sm=(x,a,b)=>Math.min(1,Math.max(0,(x-a)/(b-a)));
+function frame(t){requestAnimationFrame(frame);const dt=Math.min(.05,(t-last)/1000);last=t;
+if(tw){const u=Math.min(1,(t-tw.t0)/tw.ms),e=u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;for(const k in tw.to)cam[k]=tw.f[k]+(tw.to[k]-tw.f[k])*e;if(u>=1)tw=null}
+else if(mode=='mol'&&!ptr.size)cam.th+=dt*.15;
+const fade=1-sm(cam.k,.05,.6);Object.values(mE).forEach(m=>m.opacity=fade);mB.opacity=fade;molG.visible=fade>.01&&mode!='game'&&!!cur;
+if(atomO){atomO.g.visible=cam.k>.1;atomO.g.scale.setScalar(.04+.96*sm(cam.k,.15,1));atomO.els.forEach(e=>{e.a+=dt*e.w;e.m.position.set(e.R*Math.cos(e.a),e.R*Math.sin(e.a),0)})}
+dust.rotation.y+=dt*.01;const sp=Math.sin(cam.ph);
+cam3.position.set(cam.tx+cam.r*sp*Math.cos(cam.th),cam.ty+cam.r*Math.cos(cam.ph),cam.tz+cam.r*sp*Math.sin(cam.th));cam3.lookAt(cam.tx,cam.ty,cam.tz);rd.render(sc,cam3)}
+function size(){rd.setSize(innerWidth,innerHeight);cam3.aspect=innerWidth/innerHeight;cam3.updateProjectionMatrix()}addEventListener('resize',size);size();
+const ptr=new Map(),ray=new T.Raycaster();let pd=0,mv=0,down=null;
+const pdist=()=>{const a=[...ptr.values()];return Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1])||1};
+const clampR=()=>{cam.r=Math.min(mode=='mol'||mode=='pick'?(mol?mol.R*1.6:30):18,Math.max(mode=='mol'||mode=='pick'?2.5:.4,cam.r))};
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);if(ptr.size==1){down=[e.clientX,e.clientY,performance.now()];mv=0}else pd=pdist()});
+cv.addEventListener('pointermove',e=>{if(!ptr.has(e.pointerId))return;const o=ptr.get(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);
+if(ptr.size==1){const dx=e.clientX-o[0],dy=e.clientY-o[1];mv+=Math.abs(dx)+Math.abs(dy);cam.th-=dx*.008;cam.ph=Math.min(3,Math.max(.15,cam.ph-dy*.008))}
+else if(ptr.size==2){const d=pdist();cam.r*=pd/d;pd=d;clampR();mv+=9}});
+cv.addEventListener('pointerup',e=>{ptr.delete(e.pointerId);if(down&&mv<8&&performance.now()-down[2]<600&&mode=='mol'&&!tw){const r=cv.getBoundingClientRect();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-((e.clientY-r.top)/r.height)*2+1},cam3);
+const h=ray.intersectObjects(molG.children).find(x=>x.object.userData.i!==undefined);if(h)pickAtom(h.object.userData.i)}if(!ptr.size)down=null});
+cv.addEventListener('pointercancel',e=>ptr.delete(e.pointerId));
+cv.addEventListener('wheel',e=>{e.preventDefault();cam.r*=1+e.deltaY*.001;clampR()},{passive:false});
+/* ---------- flow ---------- */
+const P=$('panel'),legend='<span class="dot" style="background:#3b3f4a"></span>C كربون<span class="dot" style="background:#f2f6ff"></span>H هيدروجين<span class="dot" style="background:#ff3b3b"></span>O أكسجين<span class="dot" style="background:#3d7bff"></span>N نيتروجين<span class="dot" style="background:#2ecc71"></span>Cl كلور';
+const NOTE='<div class="note">تمثيل تعليمي مبسط: ليس تصويرًا حرفيًا لشكل الذرة أو حركة الإلكترونات.</div>';
+function ui(){const a=mode=='atom',g=mode=='game';$('bBack').disabled=!a;['bZoom','bNuc','bCloud'].forEach(b=>$(b).disabled=!(a||g));$('bReset').disabled=mode=='pick';$('bGame').disabled=g;if(!a&&!g)['bZoom','bNuc','bCloud'].forEach(b=>$(b).classList.remove('on'))}
+function panelPick(){P.innerHTML='<h3>مرحبًا بكِ في المجهر الافتراضي</h3>اختاري دواءً من الأعلى لتظهر بنيته الجزيئية ثلاثية الأبعاد، ثم اضغطي على أي ذرة للدخول إلى عالمها.'+NOTE}
+function panelMol(){const d=DR[cur],n={};mol.A.forEach(a=>n[a.e]=(n[a.e]||0)+1);
+P.innerHTML='<h3>'+d.ar+' – '+d.en+' &nbsp; '+d.f+'</h3>'+Object.keys(n).map(k=>k+' × '+n[k]).join(' · ')+'<br>اسحبي للتدوير، واستخدمي العجلة أو القرص بإصبعين للتكبير. <b>اضغطي على أي ذرة</b> للتكبير المجهري.<div class="note">'+legend+'</div>'}
+function panelAtom(){const e=E[Z],c=cfg(Z),A=e[3],sh={};c.forEach(o=>sh[o.n]=(sh[o.n]||0)+o.e);
+const msg={model:'نموذج مبسط: النواة في المركز والإلكترونات في مستويات الطاقة (K, L, M).',nuc:'النواة: <span style="color:#ff6b6b">بروتونات (+)</span> و<span style="color:#b8c4d9">نيوترونات (0)</span>، وفيها معظم كتلة الذرة.',
+cloud:'السحابة الإلكترونية تمثل <b>مناطق احتمالية</b> لوجود الإلكترونات وليست مسارات ثابتة. المستوى الفرعي <b>s</b> كروي، و<b>p</b> على شكل فصين.'}[sub];
+P.innerHTML='<h3>'+e[1]+' – '+e[2]+' &nbsp; <span class="ok">'+e[0]+'</span></h3><div class="g"><div><span>العدد الذري Z:</span> '+Z+'</div><div><span>البروتونات:</span> '+Z+'</div><div><span>الإلكترونات (متعادلة):</span> '+Z+'</div><div><span>النيوترونات ('+e[0]+'-'+A+'):</span> '+(A-Z)+'</div></div><div><span style="color:var(--m)">التوزيع الإلكتروني:</span> '+cfgH(c)+'<br><span style="color:var(--m)">الإلكترونات في المستويات:</span> '+Object.keys(sh).map(k=>'n='+k+': '+sh[k]).join(' ، ')+'</div><div style="margin-top:6px">'+msg+'</div>'+NOTE}
+function pickAtom(i){const a=mol.A[i];sub='model';mode='atom';showAtom(zOf(a.e),a.p);go({tx:a.p.x,ty:a.p.y,tz:a.p.z,r:6.5,k:1},2400);panelAtom();ui()}
+function setDrug(k){buildMol(k);mode='mol';sub='model';cam.r=Math.max(cam.r,mol.R);go({tx:0,ty:0,tz:0,r:mol.R,k:0},1500);panelMol();ui();document.querySelectorAll('#chips button').forEach(b=>b.classList.toggle('on',b.dataset.k==k))}
+function toMol(){mode='mol';go({tx:0,ty:0,tz:0,r:mol.R,k:0},1800);panelMol();ui()}
+function setSub(s){sub=s;applySub();go({r:s=='nuc'?1.3:6.5},1300);if(mode=='atom')panelAtom()}
+function reset(){if(cur){mode='mol';go({tx:0,ty:0,tz:0,r:mol.R,k:0,th:.6,ph:1.25},1500);panelMol()}else{mode='pick';go({r:12,k:0,tx:0,ty:0,tz:0,th:.6,ph:1.25},1200);panelPick()}ui()}
+let gz=0,sc0=0,tot=0;
+function nextQ(){mode='game';sub='model';gz=1+Math.floor(Math.random()*18);showAtom(gz,new T.Vector3());go({tx:0,ty:0,tz:0,r:6.5,k:1},1400);ui();
+const ops=[gz];while(ops.length<4){const z=1+Math.floor(Math.random()*18);if(!ops.includes(z))ops.push(z)}ops.sort(()=>Math.random()-.5);const e=E[gz];
+P.innerHTML='<h3>❓ من أنا؟ <span class="ok">'+sc0+' / '+tot+'</span></h3><div class="g"><div><span>البروتونات:</span> '+gz+'</div><div><span>الإلكترونات:</span> '+gz+'</div><div><span>النيوترونات:</span> '+(e[3]-gz)+'</div><div><span>التوزيع:</span> '+cfgH(cfg(gz))+'</div></div><div class="row" id="opts">'+ops.map(z=>'<button data-z="'+z+'">'+E[z][1]+' ('+E[z][0]+')</button>').join('')+'</div><div id="fb"></div>'+NOTE;
+$('opts').onclick=ev=>{const z=+ev.target.dataset.z;if(!z||$('fb').dataset.d)return;$('fb').dataset.d=1;tot++;const ok=z==gz;if(ok)sc0++;
+$('fb').innerHTML=(ok?'<span class="ok">✅ أحسنتِ! </span>':'<span class="bad">❌ ليست الإجابة الصحيحة. </span>')+'أنا <b>'+e[1]+'</b> ('+e[2]+') وعددي الذري '+gz+'. <button id="nx">التالي ←</button>';$('nx').onclick=nextQ}}
+const ch=$('chips');Object.keys(DR).forEach(k=>{const b=document.createElement('button');b.dataset.k=k;b.textContent=DR[k].ar;b.onclick=()=>setDrug(k);ch.appendChild(b)});
+$('bBack').onclick=toMol;$('bZoom').onclick=()=>setSub('model');$('bNuc').onclick=()=>setSub('nuc');$('bCloud').onclick=()=>setSub('cloud');$('bReset').onclick=reset;$('bGame').onclick=nextQ;
+panelPick();ui();requestAnimationFrame(frame);
+</script></body></html>
